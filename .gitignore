@@ -1,2 +1,11 @@
 /data/*.csv
-.venv
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Пересчитываемые результаты ML. Пустую директорию оставляем в репозитории.
+artifacts/*.csv
+artifacts/*.parquet
+artifacts/*.json
+!artifacts/.gitkeep

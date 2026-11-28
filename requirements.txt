@@ -1,0 +1,5 @@
+-r data/requirements.txt
+pyarrow
+SQLAlchemy
+psycopg2-binary
+

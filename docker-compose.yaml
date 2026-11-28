@@ -1,0 +1,70 @@
+name: kolabhack
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    env_file:
+      - configs/env/docker/postgres.env
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./infra/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cashback -d cashback"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  # Одноразово обновляет метаданные и создаёт локального администратора.
+  superset-init:
+    build:
+      context: infra/superset
+    env_file:
+      - configs/env/docker/superset.env
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command:
+      - /bin/sh
+      - -ec
+      - |
+        superset db upgrade
+        superset fab create-admin \
+          --username "$${SUPERSET_ADMIN_USERNAME}" \
+          --firstname "$${SUPERSET_ADMIN_FIRSTNAME}" \
+          --lastname "$${SUPERSET_ADMIN_LASTNAME}" \
+          --email "$${SUPERSET_ADMIN_EMAIL}" \
+          --password "$${SUPERSET_ADMIN_PASSWORD}" || true
+        superset init
+    restart: "no"
+
+  # Готовое BI-приложение. Отдельный backend для дашборда не нужен.
+  superset:
+    build:
+      context: infra/superset
+    env_file:
+      - configs/env/docker/superset.env
+    ports:
+      - "8088:8088"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      superset-init:
+        condition: service_completed_successfully
+    command:
+      - /bin/sh
+      - -ec
+      - >-
+        exec gunicorn
+        --bind 0.0.0.0:8088
+        --workers 1
+        --worker-class gevent
+        --timeout 120
+        'superset.app:create_app()'
+    restart: unless-stopped
+
+volumes:
+  postgres-data:
+
