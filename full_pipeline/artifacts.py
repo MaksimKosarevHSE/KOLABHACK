@@ -147,7 +147,7 @@ def main() -> None:
     parser.add_argument("--segmentation-run", type=Path, required=True)
     parser.add_argument("--uplift-dir", type=Path, required=True, help="Directory with uplift_predictions.parquet")
     parser.add_argument("--artifacts", type=Path, default=ROOT / "artifacts")
-    parser.add_argument("--objective", choices=("profit", "score"), default="profit")
+    parser.add_argument("--objective", choices=("uplift", "profit", "score"), default="uplift")
     args = parser.parse_args()
     build(args.data, args.segmentation_run, args.uplift_dir, args.artifacts, args.objective)
 

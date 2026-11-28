@@ -459,15 +459,15 @@ def select_offers(
 ) -> pl.DataFrame:
     best_by_pair = (
         predictions.filter(
-            (pl.col("cashback_cost") > 0) & (pl.col("expected_profit") > 0)
+            (pl.col("cashback_cost") > 0) & (pl.col("uplift_rub") > 0)
         )
         .with_columns(
-            (pl.col("expected_profit") / pl.col("cashback_cost")).alias(
+            (pl.col("uplift_rub") / pl.col("cashback_cost")).alias(
                 "efficiency"
             )
         )
         .sort(
-            ["segment_id", "category_id", "expected_profit"],
+            ["segment_id", "category_id", "uplift_rub"],
             descending=[False, False, True],
         )
         .group_by(["segment_id", "category_id"], maintain_order=True)

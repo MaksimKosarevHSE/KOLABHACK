@@ -91,9 +91,11 @@ def annual_spend(
 
 
 def optimize(
-    candidates: pl.DataFrame, budget_units: int, max_categories: int, objective: str = "profit",
+    candidates: pl.DataFrame, budget_units: int, max_categories: int, objective: str = "uplift",
 ) -> tuple[pl.DataFrame, str]:
-    if objective == "profit":
+    if objective == "uplift":
+        value = pl.col("uplift_rub")
+    elif objective == "profit":
         value = pl.col("expected_profit")
     elif objective == "score":
         value = pl.col("category_margin") * pl.col("uplift_rub") - 0.7 * pl.col("cashback_cost")
@@ -154,7 +156,7 @@ def optimize(
     return selected, f"Optimal (HiGHS status {solution.status}, MIP gap {solution.mip_gap:g})"
 
 
-def select_offers(data: Path, artifacts: Path, objective: str = "profit") -> float:
+def select_offers(data: Path, artifacts: Path, objective: str = "uplift") -> float:
     """Write the selection and submission, then return the nominal budget limit in rubles."""
     rules_path = data / "offer_rules.json"
     if rules_path.is_file():
@@ -237,6 +239,7 @@ def select_offers(data: Path, artifacts: Path, objective: str = "profit") -> flo
           f"({submission.height} submission rows)")
     print(f"Nominal budget: {float(used_units * unit_rub):,.6f} / "
           f"{float(limit_units * unit_rub):,.6f} RUB ({float(share):.4f}%)")
+    print(f"Expected turnover uplift: {fsum(output['expected_uplift_rub']):,.6f} RUB")
     print(f"Expected profit: {fsum(output['expected_profit']):,.6f} RUB")
     if objective == "score":
         print(f"Expected Score: {fsum(selected['objective_value']):,.6f} RUB")
@@ -254,9 +257,9 @@ def main() -> None:
                         help=f"Input Parquet and optional offer_rules.json (default: {root / 'data'})")
     parser.add_argument("--artifacts", type=Path, default=root / "artifacts",
                         help=f"Predictions and output files (default: {root / 'artifacts'})")
-    parser.add_argument("--objective", choices=("profit", "score"), default="profit",
-                        help="Maximize expected net profit (default), or maximize category margin "
-                             "times uplift minus 0.7 times predicted cashback")
+    parser.add_argument("--objective", choices=("uplift", "profit", "score"), default="uplift",
+                        help="Maximize expected turnover uplift (default), expected net profit, "
+                             "or category margin times uplift minus 0.7 times predicted cashback")
     args = parser.parse_args()
     select_offers(args.data, args.artifacts, args.objective)
 

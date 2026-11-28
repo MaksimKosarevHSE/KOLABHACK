@@ -86,7 +86,7 @@ def main() -> None:
     parser.add_argument("--data", type=Path, default=ROOT / "data")
     parser.add_argument("--artifacts", type=Path, default=ROOT / "artifacts")
     parser.add_argument("--runs-dir", type=Path, default=ROOT / "runs")
-    parser.add_argument("--objective", choices=("profit", "score"), default="profit")
+    parser.add_argument("--objective", choices=("uplift", "profit", "score"), default="uplift")
     checks = parser.add_mutually_exclusive_group()
     checks.add_argument("--check-only", action="store_true", help="Validate existing artifacts without training")
     checks.add_argument(
