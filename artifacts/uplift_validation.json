@@ -1,0 +1,35 @@
+{
+  "train_months": [
+    1,
+    6
+  ],
+  "validation_months": [
+    7,
+    9
+  ],
+  "train_assignments": 9079,
+  "validation_assignments": 4579,
+  "supported_pairs": 95,
+  "isolated_pairs_min_10": 24,
+  "isolated_assigned_scored": 339,
+  "min_assignments": 20,
+  "median_cluster_se_rub_per_user_month": 503.25615294013414,
+  "simultaneous_assignments_validation": 3800,
+  "metrics": {
+    "regression": {
+      "effect_weighted_rmse_rub_per_user_month": 1170.6917239726956,
+      "isolated_effect_weighted_rmse_rub_per_user_month": 1197.9437983877947,
+      "payout_mae_rub_per_assignment": 109.2575276609346,
+      "payout_actual_rub": 650220.0700000001,
+      "payout_predicted_rub": 574299.1344860416
+    },
+    "benchmark": {
+      "effect_weighted_rmse_rub_per_user_month": 1172.4175619230084,
+      "isolated_effect_weighted_rmse_rub_per_user_month": 1284.4224260936332,
+      "payout_mae_rub_per_assignment": 115.6845331770691,
+      "payout_actual_rub": 650220.0700000001,
+      "payout_predicted_rub": 572522.7671661683
+    }
+  },
+  "selected": "regression"
+}

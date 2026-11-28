@@ -1,18 +1,8 @@
 /data/*.csv
-.venv/
-__pycache__/
-*.py[cod]
-.pytest_cache/
-
-# Локальные переопределения (порты, секреты) — не коммитим.
-.env
-
-# Пересчитываемые результаты ML. Пустую директорию оставляем в репозитории.
+.venv
+*.pyc
+runs/
 artifacts/*.csv
-artifacts/*.parquet
-artifacts/*.json
-!artifacts/.gitkeep
-
-# macOS
-.DS_Store
-deploy/*.zip
+.pytest_cache/
+__pycache__/
+.env
