@@ -6,7 +6,3 @@ scipy==1.18.1
 matplotlib==3.11.2
 joblib==1.6.0
 pytest==9.2.0
--r data/requirements.txt
-pyarrow
-SQLAlchemy
-psycopg2-binary

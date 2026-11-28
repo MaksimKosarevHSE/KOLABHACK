@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import math
+import os
 from collections import defaultdict
 from pathlib import Path
 
@@ -15,7 +16,8 @@ import polars as pl
 
 
 DATA_DIR = Path("data")
-ARTIFACTS_DIR = Path("artifacts")
+ARTIFACTS_DIR = Path(os.environ.get("ARTIFACTS_DIR", "runs/dashboard-demo"))
+DEMO_RULES_PATH = Path(__file__).resolve().parents[1] / "configs/demo_offer_rules.json"
 
 SEGMENT_NAMES = {
     0: "DEMO · Повседневные покупки",
@@ -35,7 +37,9 @@ TRAVEL_CATEGORIES = [22]
 
 
 def load_rules() -> dict:
-    return json.loads((DATA_DIR / "offer_rules.json").read_text(encoding="utf-8"))
+    data_rules = DATA_DIR / "offer_rules.json"
+    rules_path = data_rules if data_rules.is_file() else DEMO_RULES_PATH
+    return json.loads(rules_path.read_text(encoding="utf-8"))
 
 
 def build_customer_features(
