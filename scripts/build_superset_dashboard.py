@@ -36,7 +36,7 @@ DATASET_TABLES = (
     "summary_metrics",
     "segment_profiles",
     "selected_offers",
-    "selected_offer_revenue",
+    "selected_offer_economics",
 )
 
 COLUMN_LABELS: dict[str, dict[str, str]] = {
@@ -46,7 +46,7 @@ COLUMN_LABELS: dict[str, dict[str, str]] = {
         "users_with_offers": "Клиентов с предложениями",
         "segments_count": "Сегментов",
         "budget_limit": "Доступный бюджет, руб.",
-        "budget_used": "Использованный бюджет, руб.",
+        "budget_used": "Номинальный расход, руб.",
         "budget_used_pct": "Использование бюджета, %",
         "expected_uplift_rub": "Ожидаемый прирост оборота, руб.",
         "expected_profit": "Ожидаемый эффект, руб.",
@@ -74,13 +74,17 @@ COLUMN_LABELS: dict[str, dict[str, str]] = {
         "baseline_spend": "Базовый оборот, руб.",
         "expected_uplift_rub": "Ожидаемый прирост, руб.",
         "expected_uplift_pct": "Ожидаемый прирост, %",
-        "budget_cost": "Стоимость кешбэка, руб.",
+        "budget_cost": "Номинальный расход, руб.",
         "expected_profit": "Ожидаемый эффект, руб.",
     },
-    "selected_offer_revenue": {
+    "selected_offer_economics": {
         "segment_name": "Сегмент",
         "category_name": "Категория",
-        "expected_revenue": "Ожидаемый доход, руб.",
+        "baseline_spend": "Оборот без предложений, руб.",
+        "expected_spend": "Оборот с предложениями, руб.",
+        "uplift_rub": "Прирост оборота, руб.",
+        "expected_revenue": "Доход банка, руб.",
+        "cashback_cost": "Прогноз выплат кешбэка, руб.",
     },
 }
 
@@ -92,9 +96,26 @@ MONTHLY_FINANCES_CHART = "Расходы и доходы в месяц"
 MONTHLY_SPEND_LABEL = "Расходы"
 MONTHLY_INCOME_LABEL = "Доходы"
 
+BUDGET_LIMIT_CHART = "Лимит бюджета"
+BUDGET_USED_CHART = "Номинальный расход"
+FILTERED_BUDGET_CHART = "Номинал по фильтрам"
+BUDGET_COST_LABEL = "Номинальный расход, руб."
+
+TURNOVER_METRICS = (
+    ("Оборот без предложений", "baseline_spend"),
+    ("Оборот с предложениями", "expected_spend"),
+    ("Прирост оборота", "uplift_rub"),
+)
+BANK_REVENUE_CHART = "Доход банка"
+CASHBACK_PAYOUT_CHART = "Выплаты кешбэка"
+BANK_REVENUE_BREAKDOWNS = (
+    ("Доход банка по категориям", "category_name"),
+    ("Доход банка по сегментам", "segment_name"),
+)
+
 PROFIT_LABEL = "Прибыль, руб."
 TOTAL_PROFIT_CHART = "Прибыль за квартал"
-FILTERED_PROFIT_CHART = "Прибыль по фильтрам"
+FILTERED_PROFIT_CHART = "Прибыль выборки"
 PROFIT_BREAKDOWNS = (
     ("segment_name", "Прибыль по сегментам", "Доли прибыльных сегментов"),
     ("category_name", "Прибыль по категориям", "Доли прибыльных категорий"),
@@ -389,9 +410,9 @@ def chart_specs(ds: dict[str, int]) -> list[dict[str, Any]]:
     summary = ds["summary_metrics"]
     profiles = ds["segment_profiles"]
     offers = ds["selected_offers"]
-    revenue = ds["selected_offer_revenue"]
-    budget = adhoc("budget_cost", "SUM", "Стоимость кешбэка")
-    expected_revenue = adhoc("expected_revenue", "SUM", "Ожидаемый доход, руб.")
+    economics = ds["selected_offer_economics"]
+    budget = adhoc("budget_cost", "SUM", BUDGET_COST_LABEL)
+    expected_revenue = adhoc("expected_revenue", "SUM", "Доход банка, руб.")
     profit = adhoc("expected_profit", "SUM", PROFIT_LABEL)
     specs: list[dict[str, Any]] = []
 
@@ -399,8 +420,8 @@ def chart_specs(ds: dict[str, int]) -> list[dict[str, Any]]:
         specs.append({"name": name, "dataset": dataset, "viz": viz, "params": params})
 
     for name, column, subheader, number_format in [
-        ("Доступный бюджет", "budget_limit", "руб.", MONEY),
-        ("Использованный бюджет", "budget_used", "руб.", MONEY),
+        (BUDGET_LIMIT_CHART, "budget_limit", "руб.", MONEY),
+        (BUDGET_USED_CHART, "budget_used", "руб. · покупки 2024 года", MONEY),
         ("Использование бюджета", "budget_used_pct", "% от лимита", PCT_100),
     ]:
         add(
@@ -414,14 +435,27 @@ def chart_specs(ds: dict[str, int]) -> list[dict[str, Any]]:
     ]:
         add(
             name, offers, "echarts_timeseries_bar",
-            horizontal_bar(offers, dimension, budget, "Стоимость кешбэка", ".3~s"),
+            horizontal_bar(offers, dimension, budget, BUDGET_COST_LABEL, ".3~s"),
         )
 
-    for name, dimension in [
-        ("Доход по категориям", "category_name"),
-        ("Доход по сегментам", "segment_name"),
-    ]:
-        add(name, revenue, "pie", donut_chart(revenue, dimension, expected_revenue))
+    for name, column in TURNOVER_METRICS:
+        add(
+            name, economics, "big_number_total",
+            big_number(economics, adhoc(column, "SUM", name), "руб.", MONEY),
+        )
+
+    add(
+        BANK_REVENUE_CHART, economics, "big_number_total",
+        big_number(economics, expected_revenue, "руб. · маржа с прироста оборота", MONEY),
+    )
+    add(
+        CASHBACK_PAYOUT_CHART, economics, "big_number_total",
+        big_number(
+            economics, adhoc("cashback_cost", "SUM", CASHBACK_PAYOUT_CHART), "руб. · прогноз", MONEY,
+        ),
+    )
+    for name, dimension in BANK_REVENUE_BREAKDOWNS:
+        add(name, economics, "pie", donut_chart(economics, dimension, expected_revenue))
 
     add(
         TOTAL_PROFIT_CHART, offers, "big_number_total",
@@ -429,7 +463,7 @@ def chart_specs(ds: dict[str, int]) -> list[dict[str, Any]]:
     )
     add(
         FILTERED_PROFIT_CHART, offers, "big_number_total",
-        big_number(offers, profit, "руб. · выбранные сегменты и категории", MONEY),
+        big_number(offers, profit, "руб. · доход минус выплаты", MONEY),
     )
     for dimension, bar_name, donut_name in PROFIT_BREAKDOWNS:
         add(
@@ -449,7 +483,7 @@ def chart_specs(ds: dict[str, int]) -> list[dict[str, Any]]:
         )
 
     add(
-        "Бюджет выборки", offers, "big_number_total",
+        FILTERED_BUDGET_CHART, offers, "big_number_total",
         big_number(offers, budget, "руб. · по фильтрам", MONEY),
     )
     add(
@@ -522,8 +556,9 @@ DASHBOARD_CSS = """
 """.strip()
 
 
-SECTION_BUDGET = "Распределение бюджета"
-SECTION_REVENUE = "Ожидаемый доход"
+SECTION_BUDGET = "Номинальный бюджет кешбэка"
+SECTION_TURNOVER = "Прогноз оборота по выбранным предложениям"
+SECTION_ECONOMICS = "Доход, выплаты и прибыль банка"
 SECTION_PROFIT = "Ожидаемая прибыль"
 SECTION_SEGMENTS = "Сегменты клиентов"
 SECTION_OFFERS = "Выбранные предложения"
@@ -543,16 +578,23 @@ def layout_rows(chart_ids: dict[str, int]) -> list[list[dict[str, Any]]]:
         [{"kind": "markdown", "code": INTRO, "width": 12, "height": 8}],
         [header(SECTION_BUDGET)],
         [
-            chart("Доступный бюджет", 3, 23),
-            chart("Использованный бюджет", 3, 23),
+            chart(BUDGET_LIMIT_CHART, 3, 23),
             chart("Использование бюджета", 3, 23),
-            chart("Бюджет выборки", 3, 23),
+            chart(BUDGET_USED_CHART, 3, 23),
+            chart(FILTERED_BUDGET_CHART, 3, 23),
         ],
         [chart("Бюджет по сегментам", 6), chart("Бюджет по категориям", 6)],
-        [header(SECTION_REVENUE)],
-        [chart("Доход по категориям", 6, 43), chart("Доход по сегментам", 6, 43)],
+        [header(SECTION_TURNOVER)],
+        [chart(name, 4, 23) for name, _ in TURNOVER_METRICS],
+        [header(SECTION_ECONOMICS)],
+        [
+            chart(BANK_REVENUE_CHART, 3, 23),
+            chart(CASHBACK_PAYOUT_CHART, 3, 23),
+            chart(FILTERED_PROFIT_CHART, 3, 23),
+            chart(TOTAL_PROFIT_CHART, 3, 23),
+        ],
+        [chart(name, 6, 43) for name, _ in BANK_REVENUE_BREAKDOWNS],
         [header(SECTION_PROFIT)],
-        [chart(TOTAL_PROFIT_CHART, 6, 23), chart(FILTERED_PROFIT_CHART, 6, 23)],
         [chart(bar_name, 6) for _, bar_name, _ in PROFIT_BREAKDOWNS],
         [chart(donut_name, 6, 43) for _, _, donut_name in PROFIT_BREAKDOWNS],
         [header(SECTION_SEGMENTS)],
@@ -758,9 +800,19 @@ def main() -> int:
         chart["slice_name"]: int(chart["id"])
         for chart in api.list("/api/v1/chart/")
     }
-    previous_finances_chart = existing_charts.get("Расходы и средний чек")
-    if previous_finances_chart is not None:
-        existing_charts.setdefault(MONTHLY_FINANCES_CHART, previous_finances_chart)
+    renamed_charts = {
+        "Расходы и средний чек": MONTHLY_FINANCES_CHART,
+        "Доступный бюджет": BUDGET_LIMIT_CHART,
+        "Использованный бюджет": BUDGET_USED_CHART,
+        "Бюджет выборки": FILTERED_BUDGET_CHART,
+        "Прибыль по фильтрам": FILTERED_PROFIT_CHART,
+        "Прогноз выплат кешбэка": CASHBACK_PAYOUT_CHART,
+        "Доход по категориям": "Доход банка по категориям",
+        "Доход по сегментам": "Доход банка по сегментам",
+    }
+    for previous_name, new_name in renamed_charts.items():
+        if previous_name in existing_charts:
+            existing_charts.setdefault(new_name, existing_charts[previous_name])
 
     chart_ids: dict[str, int] = {}
     for spec in chart_specs(datasets):
@@ -780,11 +832,13 @@ def main() -> int:
     category_charts = [
         "Бюджет по сегментам",
         "Бюджет по категориям",
-        "Бюджет выборки",
-        "Доход по категориям",
-        "Доход по сегментам",
+        FILTERED_BUDGET_CHART,
         "Выбранные предложения",
+        BANK_REVENUE_CHART,
+        CASHBACK_PAYOUT_CHART,
         FILTERED_PROFIT_CHART,
+        *(name for name, _ in TURNOVER_METRICS),
+        *(name for name, _ in BANK_REVENUE_BREAKDOWNS),
     ]
     for _, bar_name, donut_name in PROFIT_BREAKDOWNS:
         category_charts.extend((bar_name, donut_name))
