@@ -1,0 +1,105 @@
+name: kolabhack
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    env_file:
+      - configs/env/docker/postgres.env
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./infra/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U cashback -d cashback"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  migrate:
+    image: ghcr.io/pressly/goose:v3.30.2
+    env_file:
+      - configs/env/docker/postgres.env
+    environment:
+      GOOSE_DRIVER: postgres
+      GOOSE_DBSTRING: host=postgres sslmode=disable
+    volumes:
+      - ./migrations:/migrations:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command: [up]
+    restart: "no"
+
+  # Одноразово обновляет метаданные и создаёт локального администратора.
+  superset-init:
+    build:
+      context: infra/superset
+    env_file:
+      - configs/env/docker/superset.env
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    command:
+      - /bin/sh
+      - -ec
+      - |
+        superset db upgrade
+        superset fab create-admin \
+          --username "$${SUPERSET_ADMIN_USERNAME}" \
+          --firstname "$${SUPERSET_ADMIN_FIRSTNAME}" \
+          --lastname "$${SUPERSET_ADMIN_LASTNAME}" \
+          --email "$${SUPERSET_ADMIN_EMAIL}" \
+          --password "$${SUPERSET_ADMIN_PASSWORD}" || true
+        superset init
+        superset set-database-uri \
+          --database_name Cashback \
+          --uri "$${SUPERSET_DASHBOARD_DATABASE_URI}"
+    restart: "no"
+
+  # Готовое BI-приложение. Отдельный backend для дашборда не нужен.
+  superset:
+    build:
+      context: infra/superset
+    env_file:
+      - configs/env/docker/superset.env
+    ports:
+      - "8088:8088"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      superset-init:
+        condition: service_completed_successfully
+    command:
+      - /bin/sh
+      - -ec
+      - >-
+        exec gunicorn
+        --bind 0.0.0.0:8088
+        --workers 1
+        --worker-class gthread
+        --threads 4
+        --timeout 120
+        'superset.app:create_app()'
+    restart: unless-stopped
+
+  # Одноразовый Python-контейнер для сборки датасета и загрузки ML-артефактов.
+  # Профиль tools не запускается вместе с обычным infra-up.
+  tools:
+    profiles: ["tools"]
+    build:
+      context: .
+      dockerfile: infra/tools/Dockerfile
+    working_dir: /workspace
+    user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
+    env_file:
+      - configs/env/docker/tools.env
+    volumes:
+      - .:/workspace
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+volumes:
+  postgres-data:
