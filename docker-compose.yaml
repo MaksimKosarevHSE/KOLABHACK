@@ -11,11 +11,26 @@ services:
       - postgres-data:/var/lib/postgresql/data
       - ./infra/postgres/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U cashback -d cashback"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U cashback -d cashback"]
       interval: 5s
       timeout: 3s
       retries: 20
     restart: unless-stopped
+
+  migrate:
+    image: ghcr.io/pressly/goose:v3.30.2
+    env_file:
+      - configs/env/docker/postgres.env
+    environment:
+      GOOSE_DRIVER: postgres
+      GOOSE_DBSTRING: host=postgres sslmode=disable
+    volumes:
+      - ./migrations:/migrations:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command: [up]
+    restart: "no"
 
   # Одноразово обновляет метаданные и создаёт локального администратора.
   superset-init:
@@ -24,8 +39,8 @@ services:
     env_file:
       - configs/env/docker/superset.env
     depends_on:
-      postgres:
-        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     command:
       - /bin/sh
       - -ec

@@ -1,8 +1,4 @@
--- База cashback создаётся образом PostgreSQL через POSTGRES_DB.
--- Вторая база хранит пользователей, графики и настройки Superset.
-SELECT 'CREATE DATABASE superset OWNER cashback'
-WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'superset')\gexec
-
+-- +goose Up
 CREATE SCHEMA IF NOT EXISTS dashboard AUTHORIZATION cashback;
 
 -- Контракт ML → PostgreSQL → Superset. Денежные значения хранятся в рублях.
@@ -83,3 +79,17 @@ CREATE TABLE IF NOT EXISTS dashboard.summary_metrics (
     expected_profit NUMERIC(18, 2) NOT NULL,
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- +goose Down
+
+DROP TABLE IF EXISTS dashboard.summary_metrics;
+
+DROP TABLE IF EXISTS dashboard.selected_offers;
+
+DROP TABLE IF EXISTS dashboard.uplift_predictions;
+
+DROP TABLE IF EXISTS dashboard.segment_profiles;
+
+DROP TABLE IF EXISTS dashboard.customer_segments;
+
+DROP SCHEMA IF EXISTS dashboard;
