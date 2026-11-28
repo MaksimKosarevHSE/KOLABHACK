@@ -60,6 +60,8 @@ services:
         exec gunicorn
         --bind 0.0.0.0:8088
         --workers 1
+        --worker-class gthread
+        --threads 4
         --timeout 120
         'superset.app:create_app()'
     restart: unless-stopped
