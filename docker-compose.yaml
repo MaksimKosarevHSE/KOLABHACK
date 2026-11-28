@@ -38,6 +38,9 @@ services:
           --email "$${SUPERSET_ADMIN_EMAIL}" \
           --password "$${SUPERSET_ADMIN_PASSWORD}" || true
         superset init
+        superset set-database-uri \
+          --database_name Cashback \
+          --uri "$${SUPERSET_DASHBOARD_DATABASE_URI}"
     restart: "no"
 
   # Готовое BI-приложение. Отдельный backend для дашборда не нужен.
@@ -65,6 +68,23 @@ services:
         --timeout 120
         'superset.app:create_app()'
     restart: unless-stopped
+
+  # Одноразовый Python-контейнер для сборки датасета и загрузки ML-артефактов.
+  # Профиль tools не запускается вместе с обычным infra-up.
+  tools:
+    profiles: ["tools"]
+    build:
+      context: .
+      dockerfile: infra/tools/Dockerfile
+    working_dir: /workspace
+    user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
+    env_file:
+      - configs/env/docker/tools.env
+    volumes:
+      - .:/workspace
+    depends_on:
+      postgres:
+        condition: service_healthy
 
 volumes:
   postgres-data:

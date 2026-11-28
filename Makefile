@@ -1,23 +1,30 @@
-PYTHON ?= python3
-VENV_DIR ?= .venv
 COMPOSE ?= docker compose
 COMPOSE_FILE ?= docker-compose.yaml
+HOST_UID ?= $(shell id -u)
+HOST_GID ?= $(shell id -g)
 
-.PHONY: setup install build-dataset infra-up infra-down infra-status \
-	infra-logs superset-logs db-shell db-tables load-dashboard
+.PHONY: setup install build-dataset demo-artifacts demo-dashboard infra-up \
+	infra-down infra-status infra-logs superset-logs db-shell db-tables \
+	load-dashboard
 
 setup: install infra-up
 
-$(VENV_DIR)/.installed: requirements.txt data/requirements.txt
-	$(PYTHON) -m venv $(VENV_DIR)
-	$(VENV_DIR)/bin/pip install --upgrade pip
-	$(VENV_DIR)/bin/pip install -r requirements.txt
-	touch $(VENV_DIR)/.installed
-
-install: $(VENV_DIR)/.installed
+install:
+	HOST_UID=$(HOST_UID) HOST_GID=$(HOST_GID) \
+		$(COMPOSE) -f $(COMPOSE_FILE) --profile tools build tools
 
 build-dataset: install
-	$(VENV_DIR)/bin/python build_dataset.py
+	HOST_UID=$(HOST_UID) HOST_GID=$(HOST_GID) \
+		$(COMPOSE) -f $(COMPOSE_FILE) --profile tools run --rm --no-deps \
+		tools python build_dataset.py
+
+
+demo-artifacts: install
+	HOST_UID=$(HOST_UID) HOST_GID=$(HOST_GID) \
+		$(COMPOSE) -f $(COMPOSE_FILE) --profile tools run --rm --no-deps \
+		tools python scripts/generate_demo_artifacts.py
+
+demo-dashboard: demo-artifacts load-dashboard
 
 infra-up:
 	COMPOSE_PARALLEL_LIMIT=1 $(COMPOSE) -f $(COMPOSE_FILE) up -d --build
@@ -42,7 +49,6 @@ db-tables:
 		psql -U cashback -d cashback -c '\\dt dashboard.*'
 
 load-dashboard: install
-	@set -a; \
-	. configs/env/local/database.env; \
-	set +a; \
-	$(VENV_DIR)/bin/python scripts/load_dashboard_data.py
+	HOST_UID=$(HOST_UID) HOST_GID=$(HOST_GID) \
+		$(COMPOSE) -f $(COMPOSE_FILE) --profile tools run --rm \
+		tools python scripts/load_dashboard_data.py
