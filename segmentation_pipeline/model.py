@@ -307,7 +307,7 @@ def fit_compare(features: pd.DataFrame, config: dict[str, Any] | None = None) ->
     for candidate in candidates:
         if "name" not in candidate or "category_transform" not in candidate:
             raise ValueError("each candidate needs name and category_transform")
-        # k=1 provides an inertia reference even when 4..10 are infeasible.
+
         try:
             baseline = _fit_pipeline(active, candidate, 1, seed, config)
         except ValueError as exc:

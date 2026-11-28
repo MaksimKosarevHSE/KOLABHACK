@@ -8,7 +8,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from segmentation.model import fit_compare, predict
+from segmentation_pipeline.model import fit_compare, predict
 
 
 def _customers(n: int = 72) -> pd.DataFrame:

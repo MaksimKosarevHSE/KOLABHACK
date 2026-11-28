@@ -6,7 +6,8 @@ scipy==1.18.1
 matplotlib==3.11.2
 joblib==1.6.0
 pytest==9.2.0
--r data/requirements.txt
-pyarrow
-SQLAlchemy
-psycopg2-binary
+polars==2.2.0
+threadpoolctl==3.8.0
+SQLAlchemy>=2.0,<3
+psycopg2-binary>=2.9,<3
+requests>=2.32,<3

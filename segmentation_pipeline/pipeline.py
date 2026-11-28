@@ -1,6 +1,6 @@
 """2024-only customer segmentation: build, compare, save, and predict.
 
-Run from the repository root with ``python -m segmentation run``.
+Run from the repository root with ``python -m segmentation_pipeline run``.
 The 2025 campaign data is deliberately outside this module's input contract.
 """
 

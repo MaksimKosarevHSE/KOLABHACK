@@ -1,4 +1,4 @@
-"""Command line interface for 2024 customer segmentation."""
+"""Command line interface for the 2024 customer segmentation pipeline."""
 
 from __future__ import annotations
 
@@ -40,5 +40,4 @@ def main() -> None:
     p.set_defaults(func=predict_command)
     args = parser.parse_args()
     args.func(args)
-
 

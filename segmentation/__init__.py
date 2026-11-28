@@ -1,1 +1,1 @@
-"""Customer segmentation trained only on 2024 transactions."""
+"""Compatibility path for saved models created before the pipeline rename."""

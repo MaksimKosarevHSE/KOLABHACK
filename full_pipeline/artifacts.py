@@ -11,13 +11,14 @@ from tempfile import TemporaryDirectory
 
 import polars as pl
 
-from pipeline_up_lift.check import keys_match, require, verify_predictions
-from pipeline_up_lift.panel import prepare
-from pipeline_up_lift.select_offers import select_offers
+from uplift_pipeline.check import keys_match, require, verify_predictions
+from uplift_pipeline.panel import prepare
+from uplift_pipeline.handoff import prepare_inputs
+from uplift_pipeline.select_offers import select_offers
+from full_pipeline.validation import validate_artifacts
 
 
-ROOT = Path(__file__).resolve().parent
-RAW_INPUTS = ("users.parquet", "transactions.parquet", "categories.parquet", "offers_log.parquet")
+ROOT = Path(__file__).resolve().parents[1]
 CUSTOMER_COLUMNS = [
     "user_id", "segment_id", "segment_name", "monthly_spend", "transaction_count",
     "average_check", "income_rub_year", "top_category_id", "online_share", "refund_share",
@@ -33,28 +34,6 @@ FINAL_FILES = (
     "selected_offers.parquet", "summary_metrics.json", "submission.csv",
 )
 UPLIFT_REPORTS = ("uplift_validation.csv", "uplift_validation.json")
-
-
-def prepare_inputs(data: Path, segmentation_run: Path, destination: Path) -> None:
-    """Expose raw inputs and the current segment assignments to existing uplift tools."""
-    destination.mkdir(parents=True)
-    for name in RAW_INPUTS:
-        path = data / name
-        if not path.is_file():
-            raise FileNotFoundError(f"Missing raw input: {path}")
-        (destination / name).symlink_to(path.resolve())
-    rules = data / "offer_rules.json"
-    if rules.is_file():
-        (destination / rules.name).symlink_to(rules.resolve())
-
-    customers = pl.read_parquet(segmentation_run / "customer_segments.parquet",
-                                columns=["user_id", "segment_id", "segment_name"])
-    users = pl.read_parquet(data / "users.parquet", columns=["user_id"])
-    keys_match(customers, users, ["user_id"])
-    require(customers["segment_id"].null_count() == 0, "Missing customer segment IDs")
-    customers.rename({"segment_id": "segment", "segment_name": "label"}).write_parquet(
-        destination / "clients_segments.parquet"
-    )
 
 
 def historical_response(data: Path) -> pl.DataFrame:
@@ -157,6 +136,7 @@ def build(data: Path, segmentation_run: Path, uplift_dir: Path, artifacts: Path,
         (output / "summary_metrics.json").write_text(
             json.dumps(summary, ensure_ascii=False, indent=2, allow_nan=False) + "\n", encoding="utf-8",
         )
+        validate_artifacts(data, output)
         publish_artifacts(output, artifacts)
         print(f"Published dashboard artifacts and submission in {artifacts}")
 

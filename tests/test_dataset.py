@@ -6,7 +6,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from segmentation.dataset import build_client_features
+from segmentation_pipeline.dataset import build_client_features
 
 
 def _fixture(directory: Path, include_2025: bool = False) -> None:
@@ -19,15 +19,15 @@ def _fixture(directory: Path, include_2025: bool = False) -> None:
     )
     rows = [
         (1, 1, "2024-01-01 00:00", 120.0, 10, " Online ", None),
-        (1, 1, "2024-01-01 00:00", 120.0, 10, " Online ", None),  # exact duplicate
+        (1, 1, "2024-01-01 00:00", 120.0, 10, " Online ", None),
         (2, 1, "2024-12-31 23:59", 60.0, 20, "nfc", None),
         (3, 1, "2024-01-03 00:00", -20.0, 10, "chip", None),
         (4, 1, "2024-02-01 00:00", 500.0, 10, "chip", "declined"),
         (5, 1, "2024-02-01 00:00", 0.0, 10, "chip", None),
         (6, 1, "2024-02-01 00:00", 10.0, 10, "chip", None),
-        (6, 1, "2024-02-01 00:00", 20.0, 10, "chip", None),  # conflicting ID
+        (6, 1, "2024-02-01 00:00", 20.0, 10, "chip", None),
         (7, 2, "2024-03-01 00:00", -5.0, 10, "chip", None),
-        (8, 1, "2024-04-01 00:00", 200.0, 99, "chip", None),  # unknown category
+        (8, 1, "2024-04-01 00:00", 200.0, 99, "chip", None),
     ]
     if include_2025:
         rows.extend([
@@ -38,7 +38,7 @@ def _fixture(directory: Path, include_2025: bool = False) -> None:
         "tx_id", "user_id", "ts", "amount_rub", "category_id", "channel", "error"
     ])
     transactions["cashback_rub"] = 0.0
-    transactions.loc[1, "cashback_rub"] = 100.0  # payout cannot affect deduplication
+    transactions.loc[1, "cashback_rub"] = 100.0
     transactions.to_parquet(directory / "transactions.parquet", index=False)
 
 

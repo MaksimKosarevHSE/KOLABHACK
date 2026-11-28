@@ -1,38 +1,68 @@
 PYTHON ?= .venv/bin/python3
 DATA_DIR ?= data
 RUNS_DIR ?= runs
-RUN ?=
-OUT ?= $(RUN)/predicted_segments.parquet
-RUN_ARGS ?=
+ARTIFACTS_DIR ?= artifacts
+OBJECTIVE ?= profit
+SEGMENTATION_RUN ?=
+UPLIFT_DIR ?=
+
 export MPLCONFIGDIR ?= /tmp/kolabhack-mpl
 export OPENBLAS_NUM_THREADS := 1
 export OMP_NUM_THREADS := 1
 export MKL_NUM_THREADS := 1
+export POLARS_MAX_THREADS := 2
 
-.PHONY: help install run rerun predict test
+.DEFAULT_GOAL := help
+.PHONY: help install test run-segmentation run-uplift run-all build-artifacts check-artifacts infra-up infra-down load-dashboard build-dashboard
 
 help:
-	@echo "make install                 Install Python dependencies into .venv"
-	@echo "make run                     Build 2024 features and train k=6 from raw Parquet"
-	@echo "make rerun RUN=runs/<id>     Retrain from a verified previous run"
-	@echo "make predict RUN=runs/<id>   Assign segments using a saved model"
-	@echo "make test                    Run the test suite"
-	@echo "Optional: RUN_ARGS='--k-min 2 --k-max 20' or OUT=path/to/output.parquet"
+	@echo "make install          Установить зависимости Python"
+	@echo "make test             Запустить тесты"
+	@echo "make run-segmentation Запустить пайплайн сегментации"
+	@echo "make run-uplift       Запустить пайплайн uplift (нужен SEGMENTATION_RUN)"
+	@echo "make run-all          Запустить оба пайплайна и собрать итоговые файлы"
+	@echo "make build-artifacts  Собрать файлы из SEGMENTATION_RUN и UPLIFT_DIR"
+	@echo "make check-artifacts  Проверить готовые файлы без обучения"
+	@echo "make infra-up         Запустить PostgreSQL и Superset"
+	@echo "make infra-down       Остановить PostgreSQL и Superset"
+	@echo "make load-dashboard   Загрузить проверенные файлы в PostgreSQL"
+	@echo "make build-dashboard  Создать или обновить дашборд Superset"
 
 install:
-	python3 -m venv .venv
+	@if ! $(PYTHON) -m pip --version >/dev/null 2>&1; then \
+		python3 -m venv .venv || { echo "Для создания .venv установите системный пакет python3-venv" >&2; exit 1; }; \
+	fi
 	$(PYTHON) -m pip install -r requirements.txt
-
-run:
-	$(PYTHON) -m segmentation run --source raw --data-dir "$(DATA_DIR)" --output-root "$(RUNS_DIR)" $(RUN_ARGS)
-
-rerun:
-	@test -n "$(RUN)" || { echo "Set RUN=runs/<id>" >&2; exit 2; }
-	$(PYTHON) -m segmentation run --source verified --input-run "$(RUN)" --data-dir "$(DATA_DIR)" --output-root "$(RUNS_DIR)" $(RUN_ARGS)
-
-predict:
-	@test -n "$(RUN)" || { echo "Set RUN=runs/<id>" >&2; exit 2; }
-	$(PYTHON) -m segmentation predict --model "$(RUN)/fitted_pipeline.joblib" --features "$(RUN)/client_features_2024.parquet" --out "$(OUT)"
 
 test:
 	$(PYTHON) -m pytest tests -q
+
+run-segmentation:
+	$(PYTHON) -m segmentation_pipeline run --source raw --data-dir "$(DATA_DIR)" --output-root "$(RUNS_DIR)/segmentation"
+
+run-uplift:
+	@test -n "$(SEGMENTATION_RUN)" || { echo "Укажите SEGMENTATION_RUN=runs/segmentation/<run_id>" >&2; exit 2; }
+	$(PYTHON) -m uplift_pipeline --data "$(DATA_DIR)" --segmentation-run "$(SEGMENTATION_RUN)" --runs-dir "$(RUNS_DIR)"
+
+run-all:
+	$(PYTHON) -m full_pipeline --data "$(DATA_DIR)" --artifacts "$(ARTIFACTS_DIR)" --runs-dir "$(RUNS_DIR)" --objective "$(OBJECTIVE)"
+
+build-artifacts:
+	@test -n "$(SEGMENTATION_RUN)" || { echo "Укажите SEGMENTATION_RUN=runs/segmentation/<run_id>" >&2; exit 2; }
+	@test -n "$(UPLIFT_DIR)" || { echo "Укажите UPLIFT_DIR=runs/uplift-<run_id>/results" >&2; exit 2; }
+	$(PYTHON) -m full_pipeline.artifacts --data "$(DATA_DIR)" --segmentation-run "$(SEGMENTATION_RUN)" --uplift-dir "$(UPLIFT_DIR)" --artifacts "$(ARTIFACTS_DIR)" --objective "$(OBJECTIVE)"
+
+check-artifacts:
+	$(PYTHON) -m full_pipeline --data "$(DATA_DIR)" --artifacts "$(ARTIFACTS_DIR)" --check-only
+
+infra-up:
+	docker compose up -d --build
+
+infra-down:
+	docker compose down
+
+load-dashboard: check-artifacts
+	@set -a; . configs/env/local/database.env; set +a; ARTIFACTS_DIR="$(ARTIFACTS_DIR)" $(PYTHON) -m dashboard.load
+
+build-dashboard:
+	@set -a; . configs/env/docker/superset.env; set +a; SUPERSET_USER="$$SUPERSET_ADMIN_USERNAME" SUPERSET_PASS="$$SUPERSET_ADMIN_PASSWORD" $(PYTHON) -m dashboard.build

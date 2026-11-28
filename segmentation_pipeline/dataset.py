@@ -68,7 +68,7 @@ def _date_mask(frame: pd.DataFrame) -> tuple[pd.Series, int, pd.Series]:
 def _raw_2024(data_dir: Path, users: pd.DataFrame, categories: pd.DataFrame,
               quality: dict) -> pd.DataFrame:
     path = data_dir / "transactions.parquet"
-    # Full row content is needed to distinguish exact from conflicting tx_id duplicates.
+
     tx = _read_parquet(path)
     _require_columns(tx, TRANSACTION_COLUMNS, path)
     quality["transactions_input"] = int(len(tx))
@@ -82,14 +82,13 @@ def _raw_2024(data_dir: Path, users: pd.DataFrame, categories: pd.DataFrame,
     quality["null_tx_id_rows_excluded"] = int(null_id.sum())
     tx = tx.loc[~null_id].copy()
 
-    # Cashback and offer fields are not purchase behavior. Differences in them
-    # must not affect 2024 features, including the duplicate decision.
+
     comparison_columns = [
         c for c in tx.columns
         if c != "cashback_rub" and not any(marker in c.lower() for marker in OFFER_MARKERS)
     ]
-    # A repeated ID with conflicting purchase content is ambiguous. Exclude
-    # the entire group rather than arbitrarily choosing its first occurrence.
+
+
     repeated = tx["tx_id"].duplicated(keep=False)
     duplicate_rows = tx.loc[repeated]
     exact_ids = duplicate_rows.groupby("tx_id", sort=False, dropna=False).filter(
@@ -154,9 +153,7 @@ def _verified_intermediate(data_dir: Path, raw: pd.DataFrame, users: pd.DataFram
     if "tx_id" in candidate and candidate["tx_id"].isna().any():
         raise ValueError(f"Unsafe intermediate {path}: null tx_id values are present")
 
-    # The published intermediate has no trustworthy lineage manifest.  Compare
-    # every feature-driving 2024 row with the independently cleaned raw source.
-    # This also catches rows omitted by an offer split and duplicate operations.
+
     cols = list(INTERMEDIATE_COLUMNS)
     def fingerprints(frame: pd.DataFrame) -> np.ndarray:
         view = frame.loc[:, cols].copy()
@@ -168,8 +165,8 @@ def _verified_intermediate(data_dir: Path, raw: pd.DataFrame, users: pd.DataFram
             f"Unsafe intermediate {path}: 2024 transaction content does not match cleaned raw source"
         )
     quality["intermediate_provenance"] = "verified_against_cleaned_raw_2024_rows"
-    # Raw records retain the audited duplicate and error policy.  A verified
-    # projection is equivalent for feature building, so return the audited rows.
+
+
     return raw
 
 

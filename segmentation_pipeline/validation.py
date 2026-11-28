@@ -256,7 +256,7 @@ def build_profiles(
             "cashback_response": None,
             "previous_cashback_response": None,
         }
-        # Profile fields are interpretation-only and may be absent or unknown.
+
         for source, destination in {
             "u_age": "avg_age", "u_age_at_window_end": "avg_age",
             "u_income_rub_year": "avg_income", "u_credit_score": "avg_credit_score",
