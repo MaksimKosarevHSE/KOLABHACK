@@ -11,7 +11,7 @@ KEY = ["user_id", "month", "category_id"]
 
 
 def monthly_ledger(data: Path) -> pl.DataFrame:
-    # Keep integer kopecks in the aggregation for reproducible monetary totals.
+
     ledger = (
         pl.scan_parquet(data / "transactions.parquet")
         .select("user_id", "category_id", "ts", "error", "amount_rub", "cashback_rub")
@@ -35,7 +35,7 @@ def monthly_ledger(data: Path) -> pl.DataFrame:
             amount.filter(success & (amount > 0)).sum().alias("gross"),
             (-amount.filter(success & (amount < 0)).sum()).alias("refund"),
             (success & (amount > 0)).sum().alias("purchase_count"),
-            # Payouts are a signed ledger field. Even some error-labelled rows paid cashback.
+
             pl.col("cashback").sum().alias("cashback"),
         )
         .collect()
@@ -52,7 +52,7 @@ def prepare(data: Path) -> pl.DataFrame:
 
     ledger = monthly_ledger(data)
     history = ledger.filter(pl.col("year") == 2024)
-    # The share denominator includes spending in ineligible categories as well.
+
     totals = history.group_by("user_id").agg(pl.col("gross").sum().alias("user_gross"))
     features = history.group_by(PAIR).agg(
         pl.col("gross").sum().alias("pair_gross"),

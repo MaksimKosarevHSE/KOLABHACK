@@ -1,5 +1,0 @@
-pandas
-polars
-pyarrow
-SQLAlchemy
-psycopg2-binary

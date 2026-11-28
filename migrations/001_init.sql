@@ -1,7 +1,6 @@
 -- +goose Up
 CREATE SCHEMA IF NOT EXISTS dashboard AUTHORIZATION cashback;
 
--- Контракт ML → PostgreSQL → Superset. Денежные значения хранятся в рублях.
 CREATE TABLE IF NOT EXISTS dashboard.customer_segments (
     user_id BIGINT PRIMARY KEY,
     segment_id INTEGER NOT NULL,

@@ -63,8 +63,8 @@ def load_cohorts(data: Path) -> tuple[pl.DataFrame, pl.DataFrame]:
 def annual_spend(
     data: Path, cohorts: pl.DataFrame, eligible: pl.DataFrame,
 ) -> tuple[pl.DataFrame, int]:
-    # The nominal budget and the submission validator count positive amounts
-    # regardless of the transaction error flag. Aggregate exact kopecks.
+
+
     ledger = (
         pl.scan_parquet(data / "transactions.parquet")
         .select("user_id", "category_id", pl.col("ts").cast(pl.String), "amount_rub")
@@ -103,8 +103,8 @@ def optimize(
     candidates = candidates.with_columns(value.alias("objective_value"))
     require(candidates["objective_value"].is_finite().fill_null(False).all(),
             f"Every candidate must have a finite {objective} objective value")
-    # All constraints are upper bounds. Dropping nonpositive offers preserves
-    # the optimal value and leaves the slot empty when the objective cannot improve.
+
+
     candidates = candidates.filter(pl.col("objective_value") > 0)
     if candidates.is_empty():
         return candidates, "Optimal (no candidates with positive objective value)"
@@ -192,8 +192,8 @@ def select_offers(data: Path, artifacts: Path, objective: str = "profit") -> flo
     ).item(), "Candidate uses an ineligible category or an invalid rate")
 
     by_segment, total_kopecks = annual_spend(data, cohorts, eligible)
-    # One integer cost unit is one annual kopeck times one rate percentage point.
-    # The quarter/12 conversion cancels on both sides of the solver constraint.
+
+
     unit_rub = Fraction(CASE_RULES["evaluation_horizon_months"], 12 * 100 * 100)
     limit_units = total_kopecks * Fraction(str(CASE_RULES["budget_share_of_organic_spend"])) * 100
     candidates = candidates.join(by_segment, on=PAIR, how="left", validate="m:1").with_columns(
@@ -217,7 +217,7 @@ def select_offers(data: Path, artifacts: Path, objective: str = "profit") -> flo
         staged = Path(temporary)
         output.write_parquet(staged / "selected_offers.parquet")
         submission.write_csv(staged / "submission.csv", separator=";")
-        # Serialize publication by concurrent runs using the same output directory.
+
         directory = os.open(artifacts, os.O_RDONLY | os.O_DIRECTORY)
         try:
             flock(directory, LOCK_EX)

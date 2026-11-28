@@ -51,13 +51,12 @@ class Response:
             max_iter=110, max_leaf_nodes=19, min_samples_leaf=100, l2_regularization=100,
             categorical_features=[0], early_stopping=False, random_state=41)
         self.organic.fit(x[control], values(train, "net_spend")[control])
-        # Predict the refund component separately. The payout base is gross
-        # purchases; refunds in the ledger never reverse an award.
+
+
         self.refunds = clone(self.organic)
         self.refunds.fit(x[control], values(train, "refunds")[control])
-        # Shift controlled predictions back to the monetary outcome scale before fitting
-        # a joint dose-response surface. Costs of simultaneous categories enter the
-        # background model through the randomized number of other offers.
+
+
         self.category_ids = np.unique(x[:, 0])
         organic = self.organic.predict(x)
         self.typical = {c: max(100., np.mean(organic[x[:, 0] == c])) for c in self.category_ids}
@@ -73,8 +72,7 @@ class Response:
             ((pl.col("effect") * pl.col("n")).sum() / pl.col("n").sum()).alias("effect"))
         self.benchmark = {(c, r): v for c, r, v in pooled.iter_rows()}
 
-        # Factor converts successful gross purchases to the observed award base;
-        # this allows for ledger payouts attached to failed transactions.
+
         exposure = train.filter(pl.col("rate_pct") > 0).with_columns(
             (100 * pl.col("cashback_rub") / pl.col("rate_pct")).alias("payout_base"))
         overall = exposure["payout_base"].sum() / max(1., exposure["gross_spend"].sum())
@@ -89,8 +87,8 @@ class Response:
         return self
 
     def design(self, cat, base, rates):
-        # Common monotone basis functions, with unconstrained coefficients, allow
-        # negative/nonmonotone responses. Category interactions borrow across doses.
+
+
         rate = np.asarray(rates) + np.zeros_like(base)
         level = np.clip(base / np.array([self.typical[c] for c in cat]), 0, 8)
         dose = rate / 5
@@ -131,8 +129,8 @@ def clustered_se(frame, col):
 def validate(train, test, pairs):
     model = Response().fit(train)
     contrast = calendar_differences(test)
-    # Score category-specific effects on the complete population available at the
-    # cutoff. Actual assignments and outcomes enter only holdout evaluation.
+
+
     isolated_contrasts = calendar_differences(test.filter(pl.col("other_offers") == 0))
     records = []
     payout = {"regression": [], "benchmark": []}
@@ -146,7 +144,7 @@ def validate(train, test, pairs):
         ctrl = rate == 0
         emp = contrast.filter((pl.col("category_id") == c) & (pl.col("rate_pct") == r))
         obs = np.average(values(emp, "effect"), weights=values(emp, "n"))
-        # Sum both arms' influence contributions within customer before computing SE.
+
         scores = np.zeros(len(sub))
         for month in np.unique(months[treated]):
             in_month = months == month
@@ -168,7 +166,7 @@ def validate(train, test, pairs):
                                                if isolated_n else None)
         for method in payout:
             offered, pred_cost = model.predict(sub, r, method, base, refunds)
-            # The benchmark observations weight calendar months by assignments.
+
             row[method] = float(sum((offered[months == m] - base[months == m]).mean() * n
                                     for m, n in emp.select("month", "n").iter_rows()) / treated.sum())
             row["isolated_" + method] = (float(sum((offered[months == m] - base[months == m]).mean() * n
@@ -205,8 +203,8 @@ def validate(train, test, pairs):
 
 def final_predictions(train, cohorts, pairs, categories, method):
     model = Response().fit(train)
-    # Use only fixed 2024 features in the future grid. September outcomes are
-    # discarded before the three monthly prediction scenarios are constructed.
+
+
     fixed = train.filter(pl.col("month") == 9).drop(
         "month", "rate_pct", "other_offers", "cashback_rub", "net_spend", "gross_spend",
         "refunds", "purchase_count")
@@ -238,8 +236,8 @@ def final_predictions(train, cohorts, pairs, categories, method):
             assigned_users = arm["user_id"].n_unique()
             treated_se = clustered_se(arm, "residual") or 0.
             control_se = clustered_se(ref, "residual") or 0.
-            # A pooled dispersion floor prevents tiny samples and repeated months
-            # from looking more certain simply because their sample variance is zero.
+
+
             se = np.sqrt(max(treated_se**2, pooled_scale**2 / max(1, assigned_users))
                          + max(control_se**2, pooled_scale**2 / max(1, ref["user_id"].n_unique())))
             row.update(category_id=c, rate_pct=r, confidence=assigned_users / (assigned_users + 20)

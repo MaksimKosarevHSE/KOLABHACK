@@ -1,63 +1,26 @@
-"""Run the cashback pipeline end to end and report the first failing stage."""
+"""Validate dashboard artifacts against source data and business rules."""
 
-import argparse
-from contextlib import contextmanager
 import json
 from math import fsum, isclose
-import os
 from pathlib import Path
-import subprocess
-import sys
-from tempfile import mkdtemp
-from time import perf_counter
 
 
-ROOT = Path(__file__).resolve().parent
-
-
-@contextmanager
-def stage(name: str):
-    start = perf_counter()
-    print(f"[RUN] {name}", flush=True)
-    try:
-        yield
-    except Exception as exc:
-        print(f"[FAIL] {name}: {exc}", file=sys.stderr, flush=True)
-        raise SystemExit(1) from exc
-    print(f"[PASS] {name} ({perf_counter() - start:.1f}s)", flush=True)
-
-
-def command(log: Path, *args: object, env: dict[str, str]) -> None:
-    invocation = [sys.executable, "-B", *map(str, args)]
-    with log.open("w", encoding="utf-8") as stream:
-        stream.write(f"Command: {invocation!r}\n")
-        stream.flush()
-        result = subprocess.run(invocation, cwd=ROOT, env=env, stdout=stream, stderr=subprocess.STDOUT)
-    if result.returncode:
-        tail = "\n".join(log.read_text(encoding="utf-8", errors="replace").splitlines()[-25:])
-        print(tail, file=sys.stderr)
-        raise RuntimeError(f"exit code {result.returncode}, log: {log}")
-
-
-def validate_artifacts(data: Path, artifacts: Path) -> None:
+def validate_artifacts(data: Path, artifacts: Path, *, require_submission: bool = True) -> None:
     import polars as pl
 
-    from build_artifacts import CUSTOMER_COLUMNS, PROFILE_COLUMNS
-    from pipeline_up_lift.check import KEY, RATES, keys_match, require, verify_predictions
-    from pipeline_up_lift.select_offers import CASE_RULES, SELECTED_COLUMNS, SUBMISSION_COLUMNS
+    from full_pipeline.artifacts import CUSTOMER_COLUMNS, PROFILE_COLUMNS
+    from uplift_pipeline.check import KEY, RATES, keys_match, require, verify_predictions
+    from uplift_pipeline.select_offers import CASE_RULES, SELECTED_COLUMNS, SUBMISSION_COLUMNS
 
     customers = pl.read_parquet(artifacts / "customer_segments.parquet")
     profiles = pl.read_parquet(artifacts / "segment_profiles.parquet")
     predictions = pl.read_parquet(artifacts / "uplift_predictions.parquet")
     offers = pl.read_parquet(artifacts / "selected_offers.parquet")
     summary = json.loads((artifacts / "summary_metrics.json").read_text(encoding="utf-8"))
-    submission = pl.read_csv(artifacts / "submission.csv", separator=";",
-                             schema_overrides={column: pl.Int64 for column in SUBMISSION_COLUMNS})
     for filename, table, columns in (
         ("customer_segments.parquet", customers, CUSTOMER_COLUMNS),
         ("segment_profiles.parquet", profiles, PROFILE_COLUMNS),
         ("selected_offers.parquet", offers, SELECTED_COLUMNS),
-        ("submission.csv", submission, SUBMISSION_COLUMNS),
     ):
         require(table.columns == columns, f"{filename} has an incorrect schema")
     users = pl.read_parquet(data / "users.parquet", columns=["user_id"])
@@ -99,12 +62,19 @@ def validate_artifacts(data: Path, artifacts: Path) -> None:
     expected_submission = (
         customers.join(offers.select(KEY), on="segment_id", how="inner").select(SUBMISSION_COLUMNS)
     )
-    keys_match(submission, expected_submission, SUBMISSION_COLUMNS)
+    submission = expected_submission
+    if require_submission:
+        submission = pl.read_csv(
+            artifacts / "submission.csv", separator=";",
+            schema_overrides={column: pl.Int64 for column in SUBMISSION_COLUMNS},
+        )
+        require(submission.columns == SUBMISSION_COLUMNS, "submission.csv has an incorrect schema")
+        keys_match(submission, expected_submission, SUBMISSION_COLUMNS)
     require(submission.select("user_id", "category_id").n_unique() == submission.height,
             "Duplicate user/category pairs in submission")
     require(submission["rate_pct"].is_in(RATES).all(), "Invalid cashback rate")
 
-    # Independently calculate costs from the client CSV and the raw 2024 ledger.
+
     purchases = (
         pl.scan_parquet(data / "transactions.parquet")
         .join(categories.select("category_id").lazy(), on="category_id", how="semi")
@@ -150,78 +120,3 @@ def validate_artifacts(data: Path, artifacts: Path) -> None:
                 f"summary_metrics.json has an incorrect {key}")
     print(f"Validated {customers.height} customers, {profiles.height} segments, {predictions.height} "
           f"predictions, {offers.height} offers and {submission.height} submission rows.", flush=True)
-
-
-def run(args: argparse.Namespace) -> None:
-    with stage("inputs"):
-        from build_artifacts import RAW_INPUTS, prepare_inputs, publish_artifacts
-
-        for file in RAW_INPUTS:
-            if not (args.data / file).is_file():
-                raise FileNotFoundError(f"Missing {args.data / file}")
-        args.runs_dir.mkdir(parents=True, exist_ok=True)
-        job = Path(mkdtemp(prefix="e2e-", dir=args.runs_dir))
-        print(f"Run directory and logs: {job}", flush=True)
-        env = os.environ.copy()
-        env.update(OPENBLAS_NUM_THREADS="1", OMP_NUM_THREADS="1", MKL_NUM_THREADS="1",
-                   POLARS_MAX_THREADS="2", PYTHONUNBUFFERED="1")
-        env.setdefault("MPLCONFIGDIR", str(job / "matplotlib"))
-
-    segment_root = job / "segmentation"
-    with stage("segmentation"):
-        command(job / "01-segmentation.log", "-m", "segmentation", "run",
-                "--source", "raw", "--data-dir", args.data, "--output-root", segment_root, env=env)
-        runs = list(segment_root.glob("*/run_metrics.json"))
-        if len(runs) != 1:
-            raise RuntimeError(f"Expected exactly one completed segmentation run in {segment_root}")
-        segmentation_run = runs[0].parent
-
-    adapted = job / "inputs"
-    with stage("handoff from segmentation to uplift"):
-        prepare_inputs(args.data, segmentation_run, adapted)
-
-    uplift_dir = job / "uplift"
-    panel = job / "panel.parquet"
-    uplift = ROOT / "pipeline_up_lift"
-    with stage("uplift panel"):
-        command(job / "02-uplift-panel.log", uplift / "panel.py",
-                "--data", adapted, "--output", panel, env=env)
-    with stage("uplift training and prediction"):
-        command(job / "03-uplift-model.log", uplift / "model.py",
-                "--data", adapted, "--panel", panel, "--artifacts", uplift_dir, env=env)
-    with stage("uplift validation"):
-        command(job / "04-uplift-validation.log", uplift / "check.py", "--data", adapted,
-                "--panel", panel, "--predictions", uplift_dir / "uplift_predictions.parquet", env=env)
-
-    final = job / "final"
-    with stage("final artifact assembly"):
-        command(job / "05-build-artifacts.log", ROOT / "build_artifacts.py",
-                "--data", args.data, "--segmentation-run", segmentation_run,
-                "--uplift-dir", uplift_dir, "--artifacts", final, "--objective", args.objective, env=env)
-    with stage("final artifact checks"):
-        validate_artifacts(args.data, final)
-    with stage("publish final artifacts"):
-        publish_artifacts(final, args.artifacts)
-    print(f"Published {args.artifacts}", flush=True)
-
-
-def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--data", type=Path, default=ROOT / "data")
-    parser.add_argument("--artifacts", type=Path, default=ROOT / "artifacts")
-    parser.add_argument("--runs-dir", type=Path, default=ROOT / "runs")
-    parser.add_argument("--objective", choices=("profit", "score"), default="profit")
-    parser.add_argument("--check-only", action="store_true", help="Validate existing artifacts without training")
-    args = parser.parse_args()
-    args.data, args.artifacts, args.runs_dir = (
-        args.data.resolve(), args.artifacts.resolve(), args.runs_dir.resolve()
-    )
-    if args.check_only:
-        with stage("final artifact checks"):
-            validate_artifacts(args.data, args.artifacts)
-    else:
-        run(args)
-
-
-if __name__ == "__main__":
-    main()

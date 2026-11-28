@@ -8,8 +8,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from segmentation.validation import ValidationError, build_profiles, validate_outputs
-from segmentation.dataset import build_client_features
+from segmentation_pipeline.validation import ValidationError, build_profiles, validate_outputs
+from segmentation_pipeline.dataset import build_client_features
 
 
 def _small_outputs():
@@ -128,14 +128,14 @@ def _write_raw_fixture(folder, extra_2025_amount=999.):
     rows = [
         (1, 1, "2023-12-31 23:59", 500., 1, "Online", None),
         (2, 1, "2024-01-01 00:00", 120., 1, "Online", None),
-        (2, 1, "2024-01-01 00:00", 120., 1, "Online", None),  # exact duplicate
+        (2, 1, "2024-01-01 00:00", 120., 1, "Online", None),
         (3, 1, "2024-02-01 12:00", -20., 1, "Chip", None),
         (4, 1, "2024-03-01 12:00", 40., 1, "Chip", "declined"),
         (5, 1, "2024-12-31 23:59", 60., 2, "NFC", None),
         (6, 1, "2025-01-01 00:00", extra_2025_amount, 1, "Online", None),
         (7, 3, "2025-10-01 00:00", 200., 2, "Chip", None),
         (8, 1, "2024-06-01 12:00", 100., 2, "Chip", None),
-        (8, 1, "2024-06-01 12:00", 200., 2, "Chip", None),  # conflicting ID
+        (8, 1, "2024-06-01 12:00", 200., 2, "Chip", None),
     ]
     pd.DataFrame(rows, columns=["tx_id", "user_id", "ts", "amount_rub",
                                 "category_id", "channel", "error"]).to_parquet(
@@ -148,7 +148,7 @@ def test_raw_2024_boundaries_refunds_duplicates_and_zero_months(tmp_path):
     assert features.user_id.tolist() == [1, 2, 3]
     user = features.set_index("user_id").loc[1]
     assert user.annual_spend == 180
-    assert user.monthly_spend == 15  # denominator includes ten zero months
+    assert user.monthly_spend == 15
     assert user.monthly_tx_count == pytest.approx(2/12)
     assert user.average_check == 90
     assert user.active_months == 2
