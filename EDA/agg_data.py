@@ -19,6 +19,8 @@ from pathlib import Path
 
 import polars as pl
 
+from horizon import drop_evaluation
+
 # Скрипты лежат в EDA/, данные — в ../data. Пути не зависят от текущей папки.
 ROOT = Path(__file__).resolve().parents[1]
 DATA_DIR = ROOT / "data"
@@ -109,7 +111,7 @@ def main() -> None:
     if not args.input.exists():
         parser.error(f"нет файла: {args.input}")
 
-    base = pl.scan_parquet(args.input).filter(pl.col("amount_rub") > 0)
+    base = drop_evaluation(pl.scan_parquet(args.input)).filter(pl.col("amount_rub") > 0)
     cats = load_categories(args.categories)
 
     out = build_long(base, cats) if args.format == "long" else build_wide(base, cats)

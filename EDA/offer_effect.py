@@ -29,6 +29,8 @@ import polars as pl
 ROOT = Path(__file__).resolve().parents[1]
 DATA_DIR = ROOT / "data"
 
+# 2024 — история, 2025-01..09 — кампании. 2025-10..12 — горизонт оценки:
+# данных за него нет, кэшбэк считаем сами, поэтому в панель он не входит.
 MONTHS = [f"2024-{m:02d}" for m in range(1, 13)] + [f"2025-{m:02d}" for m in range(1, 10)]
 FLAT_THRESHOLD = 0.05  # +-5% считаем «без изменений»
 
