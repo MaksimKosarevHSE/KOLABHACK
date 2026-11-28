@@ -9,7 +9,7 @@
 Запуск:
     python agg_data.py
     python agg_data.py --format wide
-    python agg_data.py --input data/dataset_without_offer.parquet --out data/clients_baseline.parquet
+    python agg_data.py --input ../data/dataset_without_offer.parquet --out ../data/clients_baseline.parquet
 """
 
 from __future__ import annotations
@@ -18,6 +18,10 @@ import argparse
 from pathlib import Path
 
 import polars as pl
+
+# Скрипты лежат в EDA/, данные — в ../data. Пути не зависят от текущей папки.
+ROOT = Path(__file__).resolve().parents[1]
+DATA_DIR = ROOT / "data"
 
 
 def totals_exprs() -> list[pl.Expr]:
@@ -93,11 +97,11 @@ def main() -> None:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    parser.add_argument("--input", type=Path, default=Path("data/dataset_with_offer.parquet"))
+    parser.add_argument("--input", type=Path, default=DATA_DIR / "dataset_with_offer.parquet")
     parser.add_argument("--out", type=Path, default=None,
-                        help="по умолчанию data/clients_categories.parquet или data/clients_wide.parquet")
+                        help="по умолчанию ../data/clients_categories.parquet или ../data/clients_wide.parquet")
     parser.add_argument("--format", choices=["long", "wide"], default="long")
-    parser.add_argument("--categories", type=Path, default=Path("data/categories.parquet"),
+    parser.add_argument("--categories", type=Path, default=DATA_DIR / "categories.parquet",
                         help="справочник категорий для названий колонок")
     parser.add_argument("--compression", default="zstd")
     args = parser.parse_args()
@@ -109,7 +113,7 @@ def main() -> None:
     cats = load_categories(args.categories)
 
     out = build_long(base, cats) if args.format == "long" else build_wide(base, cats)
-    out_path = args.out or Path(f"data/clients_{'categories' if args.format == 'long' else 'wide'}.parquet")
+    out_path = args.out or DATA_DIR / f"clients_{'categories' if args.format == 'long' else 'wide'}.parquet"
 
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out.sink_parquet(out_path, compression=args.compression, mkdir=True)

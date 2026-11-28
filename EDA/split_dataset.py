@@ -8,7 +8,7 @@
 Запуск:
     python split_dataset.py
     python split_dataset.py --by cashback
-    python split_dataset.py --input data/dataset_filtered.parquet --out-dir data/splits
+    python split_dataset.py --input ../data/dataset_filtered.parquet --out-dir ../data/splits
 """
 
 from __future__ import annotations
@@ -18,6 +18,10 @@ import time
 from pathlib import Path
 
 import polars as pl
+
+# Скрипты лежат в EDA/, данные — в ../data. Пути не зависят от текущей папки.
+ROOT = Path(__file__).resolve().parents[1]
+DATA_DIR = ROOT / "data"
 
 
 def condition_for(kind: str) -> pl.Expr:
@@ -65,8 +69,8 @@ def main() -> None:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    parser.add_argument("--input", type=Path, default=Path("data/dataset_filtered.parquet"))
-    parser.add_argument("--out-dir", type=Path, default=Path("data"))
+    parser.add_argument("--input", type=Path, default=DATA_DIR / "dataset_filtered.parquet")
+    parser.add_argument("--out-dir", type=Path, default=DATA_DIR)
     parser.add_argument("--with-name", default="dataset_with_offer.parquet")
     parser.add_argument("--without-name", default="dataset_without_offer.parquet")
     parser.add_argument("--by", choices=["offer", "cashback"], default="offer",

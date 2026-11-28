@@ -15,7 +15,7 @@
 
 Примеры:
     python build_dataset.py
-    python build_dataset.py --out data/dataset.parquet --how inner
+    python build_dataset.py --out ../data/dataset.parquet --how inner
     python build_dataset.py --skip offers_log --explain
 """
 
@@ -27,6 +27,10 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import polars as pl
+
+# Скрипты лежат в EDA/, данные — в ../data. Пути не зависят от текущей папки.
+ROOT = Path(__file__).resolve().parents[1]
+DATA_DIR = ROOT / "data"
 
 
 @dataclass(frozen=True)
@@ -141,8 +145,8 @@ def build(
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--data-dir", type=Path, default=Path("data"), help="папка с parquet (по умолчанию data)")
-    parser.add_argument("--out", type=Path, default=Path("data/dataset.parquet"), help="куда писать результат")
+    parser.add_argument("--data-dir", type=Path, default=DATA_DIR, help="папка с parquet (по умолчанию ../data)")
+    parser.add_argument("--out", type=Path, default=DATA_DIR / "dataset.parquet", help="куда писать результат")
     parser.add_argument("--how", choices=["left", "inner"], default="left", help="тип join (по умолчанию left)")
     parser.add_argument("--compression", default="zstd", help="сжатие parquet (по умолчанию zstd)")
     parser.add_argument(

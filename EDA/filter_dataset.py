@@ -12,7 +12,7 @@
 но в модель как признаки их подавать нельзя.
 
 Запуск:
-    python filter_dataset.py                      # data/dataset.parquet -> data/dataset_filtered.parquet
+    python filter_dataset.py                      # ../data/dataset.parquet -> ../data/dataset_filtered.parquet
     python filter_dataset.py --list               # только показать, что и почему будет выброшено
     python filter_dataset.py --positive-only      # дополнительно убрать возвраты
     python filter_dataset.py --fill-treatment     # offer_rate_pct: пусто -> 0 (нет акции)
@@ -27,6 +27,10 @@ import time
 from pathlib import Path
 
 import polars as pl
+
+# Скрипты лежат в EDA/, данные — в ../data. Пути не зависят от текущей папки.
+ROOT = Path(__file__).resolve().parents[1]
+DATA_DIR = ROOT / "data"
 
 # История акций: оставляем по умолчанию, это наблюдаемое поведение, а не утечка.
 TREATMENT_COLUMNS: dict[str, str] = {
@@ -134,8 +138,8 @@ def main() -> None:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    parser.add_argument("--input", type=Path, default=Path("data/dataset.parquet"))
-    parser.add_argument("--out", type=Path, default=Path("data/dataset_filtered.parquet"))
+    parser.add_argument("--input", type=Path, default=DATA_DIR / "dataset.parquet")
+    parser.add_argument("--out", type=Path, default=DATA_DIR / "dataset_filtered.parquet")
     parser.add_argument("--drop-treatment", action="store_true",
                         help="удалить cashback_rub и offer_rate_pct (только baseline-признаки)")
     parser.add_argument("--fill-treatment", action="store_true",
