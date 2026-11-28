@@ -52,7 +52,7 @@ def validate_columns(
 def main() -> None:
     database_url = os.environ.get(
         "DATABASE_URL",
-        "postgresql+psycopg2://cashback:cashback@localhost:5432/cashback",
+        "postgresql+psycopg2://cashback:cashback@localhost:5433/cashback",
     )
     artifacts_dir = Path(os.environ.get("ARTIFACTS_DIR", "artifacts"))
 
