@@ -83,4 +83,3 @@ CREATE TABLE IF NOT EXISTS dashboard.summary_metrics (
     expected_profit NUMERIC(18, 2) NOT NULL,
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
-

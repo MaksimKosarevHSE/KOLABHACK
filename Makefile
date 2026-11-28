@@ -46,4 +46,3 @@ load-dashboard: install
 	. configs/env/local/database.env; \
 	set +a; \
 	$(VENV_DIR)/bin/python scripts/load_dashboard_data.py
-

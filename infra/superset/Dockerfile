@@ -8,4 +8,3 @@ RUN . /app/.venv/bin/activate \
 COPY superset_config.py /app/pythonpath/superset_config.py
 
 USER superset
-
