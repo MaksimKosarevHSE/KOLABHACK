@@ -5,7 +5,7 @@ HOST_GID ?= $(shell id -g)
 
 .PHONY: setup install build-dataset demo-artifacts demo-dashboard infra-up \
 	infra-down infra-status infra-logs superset-logs db-shell db-tables \
-	load-dashboard db-bootstrap migrate-up migrate-down migrate-status migrate-validate
+	load-dashboard refresh-dashboard db-bootstrap migrate-up migrate-down migrate-status migrate-validate
 
 setup: install infra-up
 
@@ -24,7 +24,20 @@ demo-artifacts: install
 		$(COMPOSE) -f $(COMPOSE_FILE) --profile tools run --rm --no-deps \
 		tools python scripts/generate_demo_artifacts.py
 
-demo-dashboard: demo-artifacts load-dashboard
+demo-dashboard: demo-artifacts
+	$(MAKE) load-dashboard
+	$(MAKE) refresh-dashboard
+
+refresh-dashboard: migrate-up
+	@if ! $(COMPOSE) -f $(COMPOSE_FILE) exec -T superset \
+		curl -fsS http://127.0.0.1:8088/health >/dev/null 2>&1; then \
+		$(COMPOSE) -f $(COMPOSE_FILE) up -d --wait --wait-timeout 120 superset; \
+	fi
+	@$(COMPOSE) -f $(COMPOSE_FILE) exec -T superset sh -ec ' \
+		export SUPERSET_URL=http://127.0.0.1:8088 \
+			SUPERSET_USER="$$SUPERSET_ADMIN_USERNAME" \
+			SUPERSET_PASS="$$SUPERSET_ADMIN_PASSWORD"; \
+		exec python -' < scripts/build_superset_dashboard.py
 
 infra-up:
 	COMPOSE_PARALLEL_LIMIT=1 $(COMPOSE) -f $(COMPOSE_FILE) up -d --build
