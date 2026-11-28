@@ -5,7 +5,7 @@ HOST_GID ?= $(shell id -g)
 
 .PHONY: setup install build-dataset demo-artifacts demo-dashboard infra-up \
 	infra-down infra-status infra-logs superset-logs db-shell db-tables \
-	load-dashboard
+	load-dashboard db-bootstrap migrate-up migrate-down migrate-status migrate-validate
 
 setup: install infra-up
 
@@ -52,3 +52,15 @@ load-dashboard: install
 	HOST_UID=$(HOST_UID) HOST_GID=$(HOST_GID) \
 		$(COMPOSE) -f $(COMPOSE_FILE) --profile tools run --rm \
 		tools python scripts/load_dashboard_data.py
+
+# Создаёт базу метаданных Superset, если её ещё нет.
+db-bootstrap:
+	$(COMPOSE) -f $(COMPOSE_FILE) exec -T postgres \
+		psql -X -v ON_ERROR_STOP=1 -U cashback -d cashback \
+		-f /docker-entrypoint-initdb.d/001-create-superset-db.sql
+
+migrate-up migrate-down migrate-status:
+	$(COMPOSE) -f $(COMPOSE_FILE) run --rm migrate $(@:migrate-%=%)
+
+migrate-validate:
+	$(COMPOSE) -f $(COMPOSE_FILE) run --rm --no-deps migrate validate
