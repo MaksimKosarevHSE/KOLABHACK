@@ -154,11 +154,14 @@ def optimize(
     return selected, f"Optimal (HiGHS status {solution.status}, MIP gap {solution.mip_gap:g})"
 
 
-def select_offers(data: Path, artifacts: Path, objective: str = "profit") -> None:
-    rules = json.loads((data / "offer_rules.json").read_text(encoding="utf-8"))
-    conflicts = [key for key, value in CASE_RULES.items() if rules.get(key) != value]
-    if conflicts:
-        print(f"Using case document rules for: {', '.join(conflicts)}", file=sys.stderr)
+def select_offers(data: Path, artifacts: Path, objective: str = "profit") -> float:
+    """Write the selection and submission, then return the nominal budget limit in rubles."""
+    rules_path = data / "offer_rules.json"
+    if rules_path.is_file():
+        rules = json.loads(rules_path.read_text(encoding="utf-8"))
+        conflicts = [key for key, value in CASE_RULES.items() if rules.get(key) != value]
+        if conflicts:
+            print(f"Using case document rules for: {', '.join(conflicts)}", file=sys.stderr)
 
     cohorts, profiles = load_cohorts(data)
     categories = pl.read_parquet(data / "categories.parquet", columns=[
@@ -241,13 +244,14 @@ def select_offers(data: Path, artifacts: Path, objective: str = "profit") -> Non
     confidence = confidence.filter(confidence.is_finite())
     if len(confidence):
         print(f"Selected confidence range: {confidence.min():.4f}–{confidence.max():.4f}")
+    return float(limit_units * unit_rub)
 
 
 def main() -> None:
     root = Path(__file__).resolve().parent.parent
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data", type=Path, default=root / "data",
-                        help=f"Input Parquet and offer_rules.json (default: {root / 'data'})")
+                        help=f"Input Parquet and optional offer_rules.json (default: {root / 'data'})")
     parser.add_argument("--artifacts", type=Path, default=root / "artifacts",
                         help=f"Predictions and output files (default: {root / 'artifacts'})")
     parser.add_argument("--objective", choices=("profit", "score"), default="profit",

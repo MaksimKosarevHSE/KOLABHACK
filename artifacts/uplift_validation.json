@@ -17,11 +17,11 @@
   "simultaneous_assignments_validation": 3800,
   "metrics": {
     "regression": {
-      "effect_weighted_rmse_rub_per_user_month": 1170.6917239726959,
-      "isolated_effect_weighted_rmse_rub_per_user_month": 1197.943798387795,
+      "effect_weighted_rmse_rub_per_user_month": 1170.6917239726956,
+      "isolated_effect_weighted_rmse_rub_per_user_month": 1197.9437983877947,
       "payout_mae_rub_per_assignment": 109.2575276609346,
       "payout_actual_rub": 650220.0700000001,
-      "payout_predicted_rub": 574299.1344860415
+      "payout_predicted_rub": 574299.1344860416
     },
     "benchmark": {
       "effect_weighted_rmse_rub_per_user_month": 1172.4175619230084,

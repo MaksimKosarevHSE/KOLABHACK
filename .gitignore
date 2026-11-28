@@ -2,6 +2,6 @@
 .venv
 *.pyc
 runs/
-artifacts/
+artifacts/*.csv
 .pytest_cache/
 __pycache__/
