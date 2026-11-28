@@ -1,3 +1,7 @@
 /data/*.csv
 .venv
 *.pyc
+runs/
+artifacts/
+.pytest_cache/
+__pycache__/
